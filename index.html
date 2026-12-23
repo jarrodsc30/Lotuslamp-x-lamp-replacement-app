@@ -28,6 +28,7 @@ section{background:var(--panel);border-radius:18px;padding:16px;margin-top:14px}
 <div class="room" id="room"><div class="glow"></div><div class="pole"></div>
 <div class="top"><h1>Corner Glow</h1><button id="conn" class="pri">Connect</button></div><div class="stat" id="stat" role="status">Not connected</div></div>
 <section id="warn" hidden><b>This browser can't use Bluetooth.</b><p>On iPhone, open this page's web address in the Bluefy app. On Android or a computer, use Chrome. The page must be on an https address. You can still look around here.</p></section>
+<section id="find"><b>Lamp not in the list?</b><p class="dim">This shows every nearby Bluetooth device. Look for a name with MELK, ELK, LED or Lamp.</p><button id="all">Show all devices</button></section>
 <section><div class="row"><button id="on">On</button><button id="off">Off</button></div>
 <label>Brightness <output id="bo"></output><input type="range" id="bri" min="1" max="100"></label></section>
 <section><h2>Color</h2><input type="range" id="hue" min="0" max="359" aria-label="Hue">
@@ -71,13 +72,14 @@ const cmd={on:()=>send('pow',B()?[126,7,4,255,0,1,2,1,239]:[126,7,4,1,0,255,255,
  spd:v=>send('spd',[126,4,2,v,255,255,255,0,239]),fx:n=>send('mode',B()?[126,5,3,n,6,255,255,0,239]:[126,7,3,n,255,255,255,0,239]),
  time:()=>{const d=new Date;send('seq',[126,6,131,d.getHours(),d.getMinutes(),d.getSeconds(),d.getDay()||7,0,239])}};
 async function open(){const g=await dev.gatt.connect();let c;try{c=await(await g.getPrimaryService(SVC)).getCharacteristic(CHR)}catch(e){c=await(await g.getPrimaryService(SVC2)).getCharacteristic(CHR2)}
- ch=c;say('Connected');$('conn').textContent='Disconnect';note('Connected');if(B()){send('seq',[126,7,131]);send('seq',[126,4,4]);cmd.on()}cmd.time()}
-async function lost(){ch=null;$('conn').textContent='Connect';if(!wanted)return say('Not connected');
+ ch=c;$('find').hidden=true;say('Connected');$('conn').textContent='Disconnect';note('Connected');if(B()){send('seq',[126,7,131]);send('seq',[126,4,4]);cmd.on()}cmd.time()}
+async function lost(){ch=null;$('find').hidden=false;$('conn').textContent='Connect';if(!wanted)return say('Not connected');
  for(let i=0;i<4&&wanted;i++){say('Reconnecting…');await new Promise(r=>setTimeout(r,1500*(i+1)));if(!wanted)return;try{return await open()}catch(e){}}wanted=false;say('Connection lost')}
-$('conn').onclick=async()=>{if(ch){wanted=false;stopAll();dev.gatt.disconnect();return}
+async function connect(all){if(ch){wanted=false;stopAll();dev.gatt.disconnect();return}
  if(!navigator.bluetooth){$('warn').hidden=false;$('warn').scrollIntoView({block:'center'});return}
- try{say('Looking for lamp…');dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'MELK'},{namePrefix:'ELK'},{services:[SVC]}],optionalServices:[SVC,SVC2]});
-  dev.removeEventListener('gattserverdisconnected',lost);dev.addEventListener('gattserverdisconnected',lost);say('Connecting…');await open();wanted=true}catch(e){say(e.name==='NotFoundError'?'No lamp chosen':'Could not connect');note(e.message)}};
+ try{say('Looking for lamp…');dev=await navigator.bluetooth.requestDevice(all===true?{acceptAllDevices:true,optionalServices:[SVC,SVC2]}:{filters:[{namePrefix:'MELK'},{namePrefix:'ELK'},{services:[SVC]}],optionalServices:[SVC,SVC2]});
+  dev.removeEventListener('gattserverdisconnected',lost);dev.addEventListener('gattserverdisconnected',lost);say('Connecting…');await open();wanted=true}catch(e){say(e.name==='NotFoundError'?'No lamp chosen':'Could not connect');note((dev?.name||'')+' '+e.message)}}
+$('conn').onclick=()=>connect(false);$('all').onclick=()=>connect(true);
 if(!navigator.bluetooth)$('warn').hidden=false;
 let isOn=true;
 function look(c,b=S.bri){const r=document.documentElement.style;r.setProperty('--c',hex(c));r.setProperty('--o',.15+b/130);$('room').classList.toggle('off',!isOn);$('on').classList.toggle('on',isOn);$('off').classList.toggle('on',!isOn)}
